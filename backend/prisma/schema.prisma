@@ -1,0 +1,101 @@
+// backend/prisma/schema.prisma
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String?
+  role          Role      @default(CUSTOMER) // CUSTOMER or PROVIDER
+  createdAt     DateTime  @default(now())
+  
+  // Provider-specific fields
+  services      Service[]
+  wallet        Wallet?
+  
+  // Customer-specific
+  bookings      Booking[]
+}
+
+model Service {
+  id            String    @id @default(cuid())
+  title         String
+  description   String
+  category      String
+  price         Float
+  provider      User      @relation(fields: [providerId], references: [id])
+  providerId    String
+  bookings      Booking[]
+  aiCategory    String?   // AI-suggested category
+  aiConfidence  Float?    // AI confidence score
+  
+  @@index([category])
+}
+
+model Booking {
+  id            String    @id @default(cuid())
+  service       Service   @relation(fields: [serviceId], references: [id])
+  serviceId     String
+  customer      User      @relation(fields: [customerId], references: [id])
+  customerId    String
+  status        BookingStatus @default(PENDING)
+  scheduledDate DateTime
+  amount        Float
+  razorpayOrderId String? @unique
+  razorpayPaymentId String? @unique
+  createdAt     DateTime  @default(now())
+  completedAt   DateTime?
+  transactions  Transaction[]
+  
+  @@index([status])
+}
+
+enum BookingStatus {
+  PENDING      // Booking created
+  PAYMENT_HELD // Payment captured but held
+  ACCEPTED     // Provider accepted
+  COMPLETED    // Service done
+  CANCELLED
+}
+
+model Wallet {
+  id            String    @id @default(cuid())
+  provider      User      @relation(fields: [providerId], references: [id])
+  providerId    String    @unique
+  balance       Float     @default(0)
+  transactions  Transaction[]
+}
+
+model Transaction {
+  id            String    @id @default(cuid())
+  wallet        Wallet    @relation(fields: [walletId], references: [id])
+  walletId      String
+  amount        Float
+  type          TransactionType
+  booking       Booking?  @relation(fields: [bookingId], references: [id])
+  bookingId     String?
+  status        TransactionStatus @default(PENDING)
+  createdAt     DateTime  @default(now())
+}
+
+enum TransactionType {
+  CREDIT  // Money added to wallet
+  DEBIT   // Money withdrawn
+}
+
+enum TransactionStatus {
+  PENDING
+  COMPLETED
+  FAILED
+}
+
+enum Role {
+  CUSTOMER
+  PROVIDER
+}
